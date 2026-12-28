@@ -1,1 +1,31 @@
 # blender-on-claude-computer
+
+3D models, pictures and videos made with Blender from code, on Claude's cloud computer.
+
+![Five monsters](dragons/creatures_poster_4k.png)
+
+## What is inside
+
+| Project | Finished files | Code |
+| --- | --- | --- |
+| **Cartoon dragon** | `dragon/cartoon_dragon.png`, `.blend` files, fire, spin and "how it was built" videos | `dragon/scripts/` |
+| **Dragon fight** | `dragons/dragon_fight.mp4`, `dragons/sheet_black_dragon.png`, `dragons/sheet_white_dragon.png` | `dragons/scripts/` |
+| **Block city** | `dragons/block_city_4k.png`, `dragons/block_city_sky_4k.png` | `dragons/city/` |
+| **Monster collection** | `dragons/monster_studio_offline.html`, `dragons/creatures_poster_4k.png`, 3D files in `dragons/creatures/out/` | `dragons/creatures/` |
+
+## Monster studio
+
+Download `dragons/monster_studio_offline.html` and open it in a browser. Pick a monster, tap **Animate**, drag the dots, move the red line, pose again and press **Play**. It needs no internet and no Blender.
+
+The five monsters in `dragons/creatures/out/` are standard `.glb` files, each with a skeleton and 6 moves. Their sounds are in `dragons/creatures/page/snd/`.
+
+## Running the code
+
+- The scripts expect this repository at `/home/user/blender-on-claude-computer` and Blender's Python (bpy 5.3) at `/opt/blender53/venv/bin/python`, with numpy, scipy, numba, Pillow, OpenEXR, xatlas and fast_simplification.
+- `build/` and `dragons/tex/` are not saved here. The scripts make them again, so the first run is slow. For the skin textures, run `scripts/tex.py scales` from the `dragons/` folder, then the same with `pebble` and `noise`.
+- To rebuild a monster: `bakeall.sh`, then `pack.sh gaunt` (or another name) in `dragons/creatures/`.
+- To rebuild the offline studio: `npm install`, then `python3 make_offline.py` in `dragons/creatures/webtools/`.
+
+## Fonts
+
+Grenze Gotisch, Alegreya Sans and Fredoka use the SIL Open Font License, and Luckiest Guy uses the Apache License 2.0. The licence texts are next to the font files.
