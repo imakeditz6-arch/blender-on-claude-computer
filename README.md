@@ -13,6 +13,7 @@
 | **Block city** | `dragons/block_city_4k.png`, `dragons/block_city_sky_4k.png` | `dragons/city/` |
 | **Japan film** | `japan/japan_film.mp4` (20 seconds, 1080p, with voice, music and nature sounds) | `japan/` |
 | **Japan film, separate pieces** | `japan/capcut/` (4 silent 1080p clips, 4 voice lines, music, nature sounds, to edit in CapCut or another app) | `japan/capcut.py` |
+| **Three-voice scene** (calm girl, shocked boy, his friend) | `voices/girlfriend_scene.mp3` (with music), `voices/girlfriend_voices.mp3` (voices only) | `voices/say.py`, `voices/mix.py` |
 | **How the Japan scene is modeled** | `making/making_film.mp4` (18 seconds, 1080p, with music and click sounds) | `making/` |
 | **How the whole Japan film is made** | `making/making_full.mp4` (1 minute 15 seconds, 1080p, all four scenes, the editing, then the film) | `making/` |
 | **Monster collection** | `dragons/monster_studio_offline.html`, `dragons/creatures_poster_4k.png`, 3D files in `dragons/creatures/out/` | `dragons/creatures/` |
