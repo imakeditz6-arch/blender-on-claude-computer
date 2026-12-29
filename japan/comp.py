@@ -218,7 +218,7 @@ class Shot:
         if f not in s.c:
             p=J.B+(f'{s.name}/{f:04d}.exr' if s.one is None else f'st_{s.name}.exr')
             if f<0 or not os.path.exists(p): return None
-            c,z=J.load(p); k=np.load(p.replace('.exr','_cam.npz')); s.c[f]=(np.nan_to_num(np.ascontiguousarray(c)).astype(np.float32),np.where(np.isfinite(z)&(z<FAR),z,FAR).astype(np.float32),k['M'].astype(np.float64),float(k['lens'])); s.c[f]+=(edges(s.c[f][1]),); [s.c.pop(q) for q in list(s.c) if abs(q-f)>8*s.step]
+            c,z=J.load(p); k=np.load(p.replace('.exr','_cam.npz')); s.c[f]=(np.log1p(4*np.maximum(np.nan_to_num(np.ascontiguousarray(c)),0)).astype(np.float32),np.where(np.isfinite(z)&(z<FAR),z,FAR).astype(np.float32),k['M'].astype(np.float64),float(k['lens'])); s.c[f]+=(edges(s.c[f][1]),); [s.c.pop(q) for q in list(s.c) if abs(q-f)>8*s.step]
         return s.c[f]
     def frame(s,fr,win=2):
         st=s.step; b=fr//st; K=[]; wide=win+2 if win>1 else win
@@ -230,7 +230,20 @@ class Shot:
         for (c,z,Mk,_,E),w,_ in near: splat(D,z,R,t,Mk[:3,:3].copy(),Mk[:3,3].copy(),f)
         D=fill(D); acc=np.zeros((H,W,3),np.float32); wt=np.full((H,W),1e-12,np.float32); ok=np.zeros((H,W),np.uint8)
         for (c,z,Mk,_,E),w,_ in K: gather(acc,wt,ok,D,c,z,E,R,t,Mk[:3,:3].copy(),Mk[:3,3].copy(),f,w+1e-3,.02)
-        return soft(heal(acc/wt[...,None],D,ok),D,.35),D,M,R,t,f
+        O=soft(heal(acc/wt[...,None],D,ok),D,.35)
+        if s.name=='lake': O=s.water(O,D,R,t,f,fr)
+        return np.expm1(O)/4,D,M,R,t,f
+    def water(s,O,D,R,t,f,fr):
+        """moving water: follow the ripples from one real picture to the next"""
+        st=s.step; a=fr//st*st; H,W=D.shape; y,x=np.mgrid[0:H,0:W].astype(np.float32); z=R[2,0]*((x+.5-W/2)/f*D)+R[2,1]*(-(y+.5-H/2)/f*D)-R[2,2]*D+t[2]; m=(np.abs(z)<.05+.0004*D).astype(np.uint8); m=cv2.erode(m,np.ones((3,3),np.uint8)); m=cv2.GaussianBlur(m.astype(np.float32),(0,0),1.)[...,None]
+        def one(q):
+            c,z,Mk,_,E=s.key(q); A=np.zeros((H,W,3),np.float32); w=np.full((H,W),1e-12,np.float32); ok=np.zeros((H,W),np.uint8); gather(A,w,ok,D,c,z,E,R,t,Mk[:3,:3].copy(),Mk[:3,3].copy(),f,1.,.02); v=(cv2.erode((w>.01).astype(np.uint8),np.ones((3,3),np.uint8),borderValue=1)>0)[...,None]; return np.where(v,A/w[...,None],O)
+        A=one(a)
+        if fr>a and s.key(a+st) is not None:
+            B=one(a+st); u=(fr-a)/st; g=lambda I: ((I.max(2)*.55+I[...,2]*.45)*125).clip(0,255).astype(np.uint8); d=cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); d.setFinestScale(0); d.setPatchStride(3); G,Q=g(A),g(B); F=d.calc(G,Q,None); V=d.calc(Q,G,None); F,V=[cv2.GaussianBlur(k,(0,0),1.5) for k in (F,V)]
+            wa=cv2.remap(A,x+V[...,0]*u,y+V[...,1]*u,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)+0; wb=cv2.remap(B,x+F[...,0]*(1-u),y+F[...,1]*(1-u),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE); A=wa*(1-u)+wb*u; e=A-cv2.GaussianBlur(A,(0,0),.8); A=np.maximum(A+.45*e*(np.abs(e)<.25),0)
+        elif fr==a: A=cv2.GaussianBlur(A,(0,0),.42)                     # same softness as the tracked frames
+        return O*(1-m)+A*m
     def finish(s,fr,win=2):
         O,D,M,R,t,f=s.frame(fr,win); O=np.ascontiguousarray(O).astype(np.float32); T=fr/30; H,W=D.shape; n=s.name; F=np.float64
         def pet(num,box,vel,size,amb,sunl,sd,foc,ap,seed=1,li=0.):
@@ -252,7 +265,7 @@ def air(fn,O,D,R,t,f,*a):
 def grain(y,fr,k=.010): r=np.random.default_rng(fr); H,W=y.shape[:2]; g=cv2.GaussianBlur(r.normal(size=(H,W)).astype(np.float32),(0,0),.7)*1.8; return y+g[...,None]*k*(.35+y*(1-y)*2.6)
 def vig(y): H,W=y.shape[:2]; a,b=np.meshgrid(np.linspace(-1,1,W),np.linspace(-1,1,H)); return y*(1-.20*np.clip((a*a*.75+b*b*.55),0,1.4)**1.5)[...,None].astype(np.float32)
 if __name__=='__main__':
-    import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); s,step,a,b=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),int(sys.argv[4]); k=int(sys.argv[5]) if len(sys.argv)>5 else 1; S=Shot(s,step); win=1 if s=='lake' else 2; os.makedirs(J.B+'out_'+s,exist_ok=True)
+    import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); s,step,a,b=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),int(sys.argv[4]); k=int(sys.argv[5]) if len(sys.argv)>5 else 1; S=Shot(s,step); win=2; os.makedirs(J.B+'out_'+s,exist_ok=True)
     for fr in range(a,min(b,S.n),k):
         p=J.B+f'out_{s}/{fr:04d}.png'
         if os.path.exists(p): continue
