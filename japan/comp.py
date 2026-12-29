@@ -38,9 +38,9 @@ def edges(Z):
     for j in prange(H):
         for i in range(W):
             z=Z[j,i]*.94
-            for b in range(max(0,j-1),min(H,j+2)):
-                for a in range(max(0,i-1),min(W,i+2)):
-                    if Z[b,a]<z: C[j,i]=.02
+            for b in range(max(0,j-3),min(H,j+4)):
+                for a in range(max(0,i-3),min(W,i+4)):
+                    if Z[b,a]<z: q=max(abs(b-j),abs(a-i)); C[j,i]=min(C[j,i],.0005 if q<2 else (.004 if q<3 else .05))
     return C
 @njit(parallel=True)
 def heal(O,D,ok):
@@ -104,12 +104,15 @@ def gather(acc,wt,ok,D,C,Zk,E,R,t,Rk,tk,f,w0,tol):
             for q in range(0,2):
                 for p in range(0,2):
                     zz=min(Zk[min(max(b+q,0),H-1),min(max(a+p,0),W-1)],FAR); m=min(m,abs(zz-cz)/cz)
-            y1=min(max(int(v+.5),0),H-1); x1=min(max(int(u+.5),0),W-1); k=w0*E[y1,x1]*(1. if m<tol else (.002 if m<tol*3 else .00002)); X=cr(u-a); Y=cr(v-b); r0=0.;r1=0.;r2=0.
+            y1=min(max(int(v+.5),0),H-1); x1=min(max(int(u+.5),0),W-1); ec=E[y1,x1] if abs(min(Zk[y1,x1],FAR)-cz)/cz<tol*3 else .0005; k=w0*ec*(1. if m<tol else (.002 if m<tol*3 else .00002)); X=cr(u-a); Y=cr(v-b); r0=0.;r1=0.;r2=0.
             for q in range(4):
                 yy=min(max(b-1+q,0),H-1)
                 for p in range(4): xx=min(max(a-1+p,0),W-1); g=X[p]*Y[q]; r0+=g*C[yy,xx,0]; r1+=g*C[yy,xx,1]; r2+=g*C[yy,xx,2]
-            acc[j,i,0]+=max(r0,0.)*k; acc[j,i,1]+=max(r1,0.)*k; acc[j,i,2]+=max(r2,0.)*k; wt[j,i]+=k
-            if m<tol*3: ok[j,i]=max(ok[j,i],2 if E[y1,x1]>.5 else 1)
+            y0=min(max(b,0),H-1); y2=min(max(b+1,0),H-1); x0=min(max(a,0),W-1); x2=min(max(a+1,0),W-1)        # never brighter or darker than the pixels around it
+            for n in range(3):
+                p0=C[y0,x0,n]; p1=C[y0,x2,n]; p2=C[y2,x0,n]; p3=C[y2,x2,n]; lo=min(p0,p1,p2,p3); hi=max(p0,p1,p2,p3); e=.12*(hi-lo); v0=r0 if n==0 else (r1 if n==1 else r2); acc[j,i,n]+=min(max(v0,max(lo-e,0.)),hi+e)*k
+            wt[j,i]+=k
+            if m<tol*3: ok[j,i]=max(ok[j,i],2 if ec>.5 else 1)
 @njit(parallel=True)
 def halo(O,D,R,t,f,P,I,sig,maxd):
     """glow in the damp air around every lamp, solved exactly along each line of sight"""
@@ -229,7 +232,7 @@ class Shot:
         import bpy; J.cam(*s.m.camera(fr/30)); bpy.context.view_layer.update(); M=np.array(bpy.context.scene.camera.matrix_world,float); R,t=M[:3,:3].copy(),M[:3,3].copy(); f=K[0][0][3]/36*W; D=np.full((H,W),1e9,np.float32)
         for (c,z,Mk,_,E),w,_ in near: splat(D,z,R,t,Mk[:3,:3].copy(),Mk[:3,3].copy(),f)
         D=fill(D); acc=np.zeros((H,W,3),np.float32); wt=np.full((H,W),1e-12,np.float32); ok=np.zeros((H,W),np.uint8)
-        for (c,z,Mk,_,E),w,_ in K: gather(acc,wt,ok,D,c,z,E,R,t,Mk[:3,:3].copy(),Mk[:3,3].copy(),f,w+1e-3,.02)
+        for (c,z,Mk,_,E),w,_ in K: gather(acc,wt,ok,D,c,z,E,R,t,Mk[:3,:3].copy(),Mk[:3,3].copy(),f,w+1e-2,.02)
         O=soft(heal(acc/wt[...,None],D,ok),D,.35)
         if s.name=='lake': O=s.water(O,D,R,t,f,fr)
         return np.expm1(O)/4,D,M,R,t,f
