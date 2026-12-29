@@ -9,7 +9,7 @@ def im(s,f):
         if a.shape[1]!=1920: a=cv2.resize(a,(1920,1080),interpolation=cv2.INTER_LANCZOS4); a=np.clip(a.astype(np.float32)*1.35-cv2.GaussianBlur(a,(0,0),1.1).astype(np.float32)*.35,0,255)
         C[k]=a.astype(np.float32)
     return C[k]
-p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','bgr24','-s','1920x1080','-r','30','-i','-','-i','build/mix.wav','-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p','-c:v','libx264','-preset','slow','-crf','15','-tune','film','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','256k','-t','20','-movflags','+faststart',out],stdin=subprocess.PIPE)
+p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','bgr24','-s','1920x1080','-r','30','-i','-','-i','build/mix.wav','-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p','-c:v','libx264','-preset','slow','-crf','21','-tune','film','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','256k','-t','20','-movflags','+faststart',out],stdin=subprocess.PIPE)
 st=np.cumsum([0]+[n for _,n in O]); r=np.random.default_rng(3)
 for f in range(600):
     i=int(np.searchsorted(st,f,'right')-1); s,n=O[i]; a=im(s,f-st[i])
