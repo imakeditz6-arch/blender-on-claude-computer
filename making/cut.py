@@ -3,12 +3,25 @@ import sys,json,os,glob,numpy as np,cv2; from PIL import Image,ImageDraw,ImageFo
 S,OUT=sys.argv[1],sys.argv[2]; FILM=os.path.dirname(os.path.abspath(__file__))+'/../japan/build/out_lake/%04d.png'; N=540
 def load(k): j=json.load(open(f'{S}/{k}/log.json')); return j
 L={k:load(k) for k in ('gA','gB','tr','la','fi')}; n={k:len(v['log']) for k,v in L.items()}
+SLIDER=dict(tr=[(558,1840)],la=[(639,1855),(826,1855),(639,1855)])   # where the dragged sliders sit on screen
+for k,ys in SLIDER.items():
+    q=L[k]['log']; D=[i for i,p in enumerate(q) if p[2]==1 and p[0]>1650]; runs=[]
+    for i in D:
+        if runs and i==runs[-1][1]+1: runs[-1][1]=i
+        else: runs.append([i,i])
+    for (a,b),(y,x1) in zip([z for z in runs if z[1]-z[0]>3],ys):
+        for i in range(a,b+1): q[i][0]=1758+(x1-1758)*(i-a)/(b-a)
+        dx,dy=1758-q[a-1][0],y-q[a][1]
+        for j in range(5):
+            if q[a-1-j][0]>300: w=1-j/5; q[a-1-j][0]+=dx*w; q[a-1-j][1]+=dy*w
+        for i in range(a,b+1): q[i][1]=y
+        for j in range(5):
+            if b+1+j<len(q) and q[b+1+j][0]>1600: q[b+1+j][1]+=dy*(1-j/5)
 RAW=[(k,i) for k in ('gA','gB') for i in range(n[k])]; G=len(RAW)
 def span(lst,a,b,m,e=1.): """m pictures out of lst[a:b]; e>1 starts slower"""; return [lst[min(b-1,int(a+(b-a)*(i/m)**e))] for i in range(m)]
 seq=lambda k:[(k,i) for i in range(n[k])]
-fk=[f for f,t in L['fi']['snd']]; F12=json.load(open(f'{S}/fi/log.json'))['f12'] if 'f12' in L['fi'] else None
 ZOOM=480; f12=next(i for i,q in enumerate(L['fi']['log']) if q[3].startswith('F12'))
-T=span(RAW,3,G,240,1.10)+span(seq('tr'),0,n['tr'],90,.90)+span(seq('la'),0,n['la'],90,.97)+span(seq('fi'),0,f12,33)+span(seq('fi'),f12,n['fi'],27)
+T=span(RAW,0,20,17)+span(RAW,20,G,223,1.08)+span(seq('tr'),0,n['tr'],90,.90)+span(seq('la'),0,n['la'],90,.97)+span(seq('fi'),0,f12,33)+span(seq('fi'),f12,n['fi'],27)
 assert len(T)==ZOOM
 # ------------------------------------------------ keys
 NAME={'A':'Select all','Delete':'Delete','Shift A':'Add','S':'Scale','G':'Move','E':'Extrude','Shift D':'Duplicate','Tab':'Edit mode','Ctrl R':'Loop cut'}
@@ -23,7 +36,7 @@ E=[]; last=None
 for i,(k,r) in enumerate(T):
     a=0 if i==0 or T[i-1][0]!=k else T[i-1][1]+1
     for q in range(a,r+1):
-        s=L[k]['log'][q][3]; p=L[k]['log'][q-1][3] if q else ''; hit=q in SN[k] if 0 else any(f==q and t=='key' for f,t in L[k]['snd'])
+        s=L[k]['log'][q][3]; p=L[k]['log'][q-1][3] if q else ''; hit=any(f==q and t=='key' for f,t in L[k]['snd'])
         if hit and s:
             if E and E[-1][1]==s and i-E[-1][2]<20: E[-1][2]=i; E[-1][3]+=1
             else: E.append([i,s,i,1])
@@ -49,7 +62,7 @@ def screen(i,keys=True):
     if keys:
         V=[e for e in E if e[0]<=i and i-e[2]<34][-4:]
         for j,e in enumerate(reversed(V)):
-            t=(e[1],e[3] if e[3]<=1 else 1+sum(1 for q in () )) ; c=e[3] if i>=e[2] else 1; s=C.setdefault((e[1],c),row(e[1],c)); new=min(1.,(i-V[-1][0]+1)/3) if len(V)>1 else 1; a=(1,.72,.45,.22)[j]*min(1,(34-(i-e[2]))/8); over(I,s,1562-s.shape[1],968-66*(j-(1-new)*(j>0)),max(a,0))
+            c=e[3] if i>=e[2] else 1; q=C.setdefault((e[1],c),row(e[1],c)); over(I,q,1562-q.shape[1],968-64*j,(1,.70,.42,.20)[j]*min(1,(34-(i-e[2]))/8))
     return I
 def rect():
     """where the finished picture sits in the Blender window"""
