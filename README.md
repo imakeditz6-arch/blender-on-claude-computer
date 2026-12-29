@@ -11,6 +11,7 @@
 | **Cartoon dragon** | `dragon/cartoon_dragon.png`, `.blend` files, fire, spin and "how it was built" videos | `dragon/scripts/` |
 | **Dragon fight** | `dragons/dragon_fight.mp4`, `dragons/sheet_black_dragon.png`, `dragons/sheet_white_dragon.png` | `dragons/scripts/` |
 | **Block city** | `dragons/block_city_4k.png`, `dragons/block_city_sky_4k.png` | `dragons/city/` |
+| **Japan film** | 20 seconds with voice, music and nature sounds. Still rendering, the video will be added here | `japan/` |
 | **Monster collection** | `dragons/monster_studio_offline.html`, `dragons/creatures_poster_4k.png`, 3D files in `dragons/creatures/out/` | `dragons/creatures/` |
 
 ## Monster studio
@@ -26,6 +27,10 @@ The five monsters in `dragons/creatures/out/` are standard `.glb` files, each wi
 - To rebuild a monster: `bakeall.sh`, then `pack.sh gaunt` (or another name) in `dragons/creatures/`.
 - To rebuild the offline studio: `npm install`, then `python3 make_offline.py` in `dragons/creatures/webtools/`.
 
+## Japan film
+
+`all.sh` renders the key pictures, `finish.sh` makes the in-between frames with mist, petals and light, `sound.py` makes the music and mixes it with the voice, and `film.py` joins everything. The voice lines in `japan/voice/` were made with the free Kokoro voice model.
+
 ## Fonts
 
-Grenze Gotisch, Alegreya Sans and Fredoka use the SIL Open Font License, and Luckiest Guy uses the Apache License 2.0. The licence texts are next to the font files.
+Yuji Syuku, Grenze Gotisch, Alegreya Sans and Fredoka use the SIL Open Font License, and Luckiest Guy uses the Apache License 2.0. The licence texts are next to the font files.
