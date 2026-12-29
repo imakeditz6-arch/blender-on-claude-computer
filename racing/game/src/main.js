@@ -5,11 +5,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Track, buildWorld } from './track.js';
 import { makeSky, makeEnvironment, SUN_DIR } from './sky.js';
-import { loadCarAsset, Car, Smoke, Skids } from './car.js';
+import { loadCarAsset, Car, Smoke, Skids, HALF_L, HALF_W } from './car.js';
+import { MotionBlurPass } from './post.js';
 import { Driver } from './ai.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
-import { ROAD_HALF } from './trackdata.js';
+import { ROAD_HALF, WALL } from './trackdata.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -17,7 +18,7 @@ const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 // ---------------------------------------------------------------- settings
 const SAVE_KEY = 'apex-velocity-v1';
 const settings = Object.assign({
-  quality: 'auto', steering: 'buttons', difficulty: 'normal', laps: 3, sound: true, color: 0, rim: 0, camera: 0,
+  quality: 'auto', blur: 'auto', steering: 'buttons', difficulty: 'normal', laps: 3, sound: true, color: 0, rim: 0, camera: 0,
   best: null, wins: 0,
 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch (e) { return {}; } })());
 const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(settings)); } catch (e) { } };
@@ -33,9 +34,9 @@ const AI_CARS = [
 const DIFF = { easy: 0.88, normal: 0.955, hard: 1.0 };
 
 const PRESETS = {
-  low: { prCap: 1.0, shadows: false, shadowSize: 512, physical: false, bloom: false, ai: 3, trees: 200, treeShadows: false, texSize: 256, terrainRes: 70, aniso: 2, antialias: false, skyOct: 2, smoke: 70, skids: 250, lodDist: 22 },
-  medium: { prCap: 1.25, shadows: true, shadowSize: 1024, physical: true, bloom: false, ai: 5, trees: 420, treeShadows: false, texSize: 512, terrainRes: 100, aniso: 4, antialias: true, skyOct: 3, smoke: 120, skids: 450, lodDist: 30 },
-  high: { prCap: 1.75, shadows: true, shadowSize: 2048, physical: true, bloom: true, ai: 5, trees: 700, treeShadows: true, texSize: 512, terrainRes: 140, aniso: 8, antialias: true, skyOct: 4, smoke: 180, skids: 700, lodDist: 45 },
+  low: { prCap: 1.0, shadows: false, shadowSize: 512, shadowRadius: 1, physical: false, pbr: false, bloom: false, blur: false, blurSamples: 6, envSize: 0, ai: 3, trees: 220, treeShadows: false, texSize: 256, terrainRes: 100, aniso: 2, antialias: true, skyOct: 2, smoke: 70, skids: 250, lodDist: 24 },
+  medium: { prCap: 1.25, shadows: true, shadowSize: 1024, shadowRadius: 2.5, physical: true, pbr: true, bloom: false, blur: true, blurSamples: 8, envSize: 128, ai: 5, trees: 420, treeShadows: false, texSize: 512, terrainRes: 120, aniso: 4, antialias: true, skyOct: 3, smoke: 120, skids: 450, lodDist: 32 },
+  high: { prCap: 1.75, shadows: true, shadowSize: 2048, shadowRadius: 3, physical: true, pbr: true, bloom: true, blur: true, blurSamples: 12, envSize: 256, ai: 5, trees: 700, treeShadows: true, texSize: 512, terrainRes: 150, aniso: 8, antialias: true, skyOct: 4, smoke: 180, skids: 700, lodDist: 48 },
 };
 function autoQuality() {
   const mem = navigator.deviceMemory || 4;
@@ -46,14 +47,16 @@ function autoQuality() {
 }
 const qName = settings.quality === 'auto' ? autoQuality() : settings.quality;
 const Q = PRESETS[qName];
+const BLUR = settings.blur === 'auto' ? Q.blur : settings.blur === 'on';
+const POST = BLUR || Q.bloom;
 
 // ---------------------------------------------------------------- renderer
-const renderer = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: 'high-performance', stencil: false });
+const renderer = new THREE.WebGLRenderer({ antialias: Q.antialias && !POST, powerPreference: 'high-performance', stencil: false });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = Q.shadows;
-renderer.shadowMap.type = qName === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 $('game').appendChild(renderer.domElement);
 let dynScale = 1;
 const basePR = () => Math.min(window.devicePixelRatio || 1, Q.prCap);
@@ -65,7 +68,7 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 6500);
 
 const sky = makeSky(Q.skyOct);
 scene.add(sky);
-const env = makeEnvironment(renderer);
+let env = makeEnvironment(renderer);
 
 const hemi = new THREE.HemisphereLight(0xbcd6ff, 0x4d5e33, 0.75);
 scene.add(hemi);
@@ -79,18 +82,22 @@ if (Q.shadows) {
   Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 300 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = Q.shadowRadius;
 }
 
-let composer = null, bloom = null;
+let composer = null, bloom = null, blurPass = null;
 function makeComposer() {
-  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
+  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: Q.antialias ? 4 : 0 });
+  rt.depthTexture = new THREE.DepthTexture(2, 2);
+  rt.depthTexture.type = THREE.UnsignedIntType;
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.45, 0.9);
-  composer.addPass(bloom);
+  if (BLUR) { blurPass = new MotionBlurPass(scene, camera, Q.blurSamples); composer.addPass(blurPass); }
+  if (Q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.45, 0.92); composer.addPass(bloom); }
   composer.addPass(new OutputPass());
 }
-if (Q.bloom) makeComposer();
+if (POST) makeComposer();
+const cut = () => { if (blurPass) blurPass.reset = true; };
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -101,7 +108,7 @@ function resize() {
   if (composer) {
     composer.setPixelRatio(basePR() * dynScale);
     composer.setSize(w, h);
-    bloom.resolution.set(w * 0.5, h * 0.5);
+    if (bloom) bloom.resolution.set(w * 0.5, h * 0.5);
   }
   $('rotate').style.display = isTouch && h > w ? 'flex' : 'none';
 }
@@ -110,6 +117,21 @@ addEventListener('resize', resize);
 // ---------------------------------------------------------------- world
 const track = new Track();
 const world = buildWorld(track, scene, Q);
+// reflections: photograph the real circuit once from above the main straight
+if (Q.envSize) {
+  const crt = new THREE.WebGLCubeRenderTarget(Q.envSize, { type: THREE.HalfFloatType });
+  const cc = new THREE.CubeCamera(1, 6000, crt);
+  const ci = Math.round(150 / track.ds);
+  cc.position.set(track.x[ci], track.y[ci] + 3, track.z[ci]);
+  sky.position.copy(cc.position);
+  cc.update(renderer, scene);
+  const pm = new THREE.PMREMGenerator(renderer);
+  env = pm.fromCubemap(crt.texture).texture;
+  pm.dispose(); crt.dispose();
+  scene.environment = env;
+  scene.environmentIntensity = 0.9;
+  hemi.intensity = 0.3;
+}
 const startLights = world.userData.startLights;
 const smoke = new Smoke(scene, Q.smoke);
 const skids = new Skids(scene, Q.skids);
@@ -147,8 +169,38 @@ function makeCars() {
 }
 
 // ---------------------------------------------------------------- camera
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmpV = new THREE.Vector3();
-let camYaw = 0, shake = 0, menuA = 0;
+const camPos = new THREE.Vector3(), camVel = new THREE.Vector3(), camLook = new THREE.Vector3(), tmpV = new THREE.Vector3();
+let camYaw = 0, shake = 0, menuA = 0, camLift = 0, lastCamMode = -1;
+const camQ = { i: 0 };
+// critically damped spring: smooth, never overshoots, same feel at any frame rate
+function smoothDamp(cur, target, vel, time, dt) {
+  const w = 2 / time, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const cx = cur.x - target.x, cy = cur.y - target.y, cz = cur.z - target.z;
+  const tx = (vel.x + w * cx) * dt, ty = (vel.y + w * cy) * dt, tz = (vel.z + w * cz) * dt;
+  vel.set((vel.x - w * tx) * e, (vel.y - w * ty) * e, (vel.z - w * tz) * e);
+  cur.set(target.x + (cx + tx) * e, target.y + (cy + ty) * e, target.z + (cz + tz) * e);
+}
+// keep the camera out of other cars, barriers and the ground
+function keepClear(p, self) {
+  let lift = 0;
+  for (const o of cars) {
+    if (o === self || !o.group.visible) continue;
+    const dx = p.x - o.x, dz = p.z - o.z;
+    if (dx * dx + dz * dz > 36) continue;
+    const fx = Math.sin(o.heading), fz = Math.cos(o.heading);
+    const lf = Math.abs(dx * fx + dz * fz) - (HALF_L + 0.8), lr = Math.abs(dx * -fz + dz * fx) - (HALF_W + 0.8);
+    if (lf < 0 && lr < 0) lift = Math.max(lift, Math.min(1, Math.min(-lf, -lr) / 0.8) * (o.y + 2.3 - p.y));
+  }
+  camLift += (Math.max(0, lift) - camLift) * 0.25;
+  p.y += camLift;
+  track.query(p.x, p.z, self.hint, camQ);
+  const lim = WALL - 0.3;
+  if (Math.abs(camQ.lat) > lim) {
+    const d = Math.abs(camQ.lat) - lim, sg = Math.sign(camQ.lat);
+    p.x -= -camQ.tz * sg * d; p.z -= camQ.tx * sg * d;
+  }
+  p.y = Math.max(p.y, camQ.y + 0.7);
+}
 function updateCamera(dt) {
   const c = player;
   if (state === 'menu' || state === 'loading') {
@@ -158,26 +210,29 @@ function updateCamera(dt) {
     camera.position.copy(camPos);
     camera.lookAt(c.x, c.y + 0.6, c.z);
     camera.fov = 45; camera.updateProjectionMatrix();
+    camVel.set(0, 0, 0);
     return;
   }
+  if (camMode !== lastCamMode) { lastCamMode = camMode; cut(); camVel.set(0, 0, 0); }
   // follow the direction the car is moving when it drifts a little
   const vh = Math.hypot(c.vx, c.vz) > 3 && c.vl > 0 ? Math.atan2(c.vx, c.vz) : c.heading;
   let d = vh - c.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
   const target = c.heading + d * 0.35;
   let e = target - camYaw; e = Math.atan2(Math.sin(e), Math.cos(e));
-  camYaw += e * Math.min(1, dt * 5.5);
+  camYaw += e * (1 - Math.exp(-dt * 5));
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const sp = Math.abs(c.vl);
   if (camMode === 2) {
-    // bonnet camera
+    // bonnet camera: just above the bonnet, in front of the windscreen
     const hx = Math.sin(c.heading), hz = Math.cos(c.heading);
-    camera.position.set(c.x + hx * 0.4, c.y + 1.22, c.z + hz * 0.4);
-    camera.lookAt(c.x + hx * 30, c.y + 1.0 - c.pitch * 30, c.z + hz * 30);
+    camera.position.set(c.x + hx * 0.95, c.y + 1.13 - c.pitch * 0.95, c.z + hz * 0.95);
+    camera.lookAt(c.x + hx * 30, c.y + 0.95 - c.pitch * 30, c.z + hz * 30);
   } else {
     const dist = camMode === 1 ? 8.8 : 6.0, h = camMode === 1 ? 2.9 : 1.95;
     tmpV.set(c.x - fx * dist, c.y + h, c.z - fz * dist);
-    camPos.lerp(tmpV, Math.min(1, dt * 12));
+    smoothDamp(camPos, tmpV, camVel, 0.09, dt);
     camera.position.copy(camPos);
+    keepClear(camera.position, c);
     camLook.set(c.x + fx * 3, c.y + 1.0, c.z + fz * 3);
     camera.lookAt(camLook);
   }
@@ -187,29 +242,51 @@ function updateCamera(dt) {
   }
   if (c.offroad && sp > 8) camera.position.y += (Math.random() - 0.5) * 0.03;
   const fov = 60 + Math.min(1, sp / 80) * 12 + (c.nitroOn ? 6 : 0);
-  camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
+  camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 3));
   camera.updateProjectionMatrix();
 }
 
 // ---------------------------------------------------------------- race logic
+// cars are boxes: separating-axis test, push apart, bounce and a little spin
+const INERTIA = (4 * HALF_L * HALF_L + 4 * HALF_W * HALF_W) / 12;
 function collide() {
   for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
     const A = cars[a], B = cars[b];
-    if ((A.x - B.x) ** 2 + (A.z - B.z) ** 2 > 49) continue;
-    for (const sa of [-1.25, 1.25]) for (const sb of [-1.25, 1.25]) {
-      const ax = A.x + Math.sin(A.heading) * sa, az = A.z + Math.cos(A.heading) * sa;
-      const bx = B.x + Math.sin(B.heading) * sb, bz = B.z + Math.cos(B.heading) * sb;
-      const dx = bx - ax, dz = bz - az, d2 = dx * dx + dz * dz, R = 2.05;
-      if (d2 < R * R && d2 > 1e-6) {
-        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = (R - d) / 2;
-        A.x -= nx * pen; A.z -= nz * pen; B.x += nx * pen; B.z += nz * pen;
-        const rv = (B.vx - A.vx) * nx + (B.vz - A.vz) * nz;
-        if (rv < 0) {
-          const j = -rv * 0.6;
-          A.vx -= nx * j; A.vz -= nz * j; B.vx += nx * j; B.vz += nz * j;
-          if (A.isPlayer || B.isPlayer) { sound.crash(-rv * 3); shake = Math.max(shake, Math.min(0.25, -rv * 0.03)); }
-        }
-      }
+    const dx = B.x - A.x, dz = B.z - A.z;
+    if (dx * dx + dz * dz > 30) continue;
+    const ax = [[Math.sin(A.heading), Math.cos(A.heading)], [-Math.cos(A.heading), Math.sin(A.heading)]];
+    const bx = [[Math.sin(B.heading), Math.cos(B.heading)], [-Math.cos(B.heading), Math.sin(B.heading)]];
+    let best = 1e9, nx = 0, nz = 0, fromB = true;
+    for (const [n, own] of [[ax[0], 0], [ax[1], 0], [bx[0], 1], [bx[1], 1]]) {
+      const ra = HALF_L * Math.abs(ax[0][0] * n[0] + ax[0][1] * n[1]) + HALF_W * Math.abs(ax[1][0] * n[0] + ax[1][1] * n[1]);
+      const rb = HALF_L * Math.abs(bx[0][0] * n[0] + bx[0][1] * n[1]) + HALF_W * Math.abs(bx[1][0] * n[0] + bx[1][1] * n[1]);
+      const dist = dx * n[0] + dz * n[1];
+      const ov = ra + rb - Math.abs(dist);
+      if (ov <= 0) { best = -1; break; }
+      if (ov < best) { best = ov; const sg = Math.sign(dist) || 1; nx = n[0] * sg; nz = n[1] * sg; fromB = own === 0; }
+    }
+    if (best <= 0) continue;
+    // contact point: the corner that is deepest inside the other car
+    const sup = (C, axes, sx, sz) => [C.x + axes[0][0] * HALF_L * Math.sign(axes[0][0] * sx + axes[0][1] * sz) + axes[1][0] * HALF_W * Math.sign(axes[1][0] * sx + axes[1][1] * sz),
+      C.z + axes[0][1] * HALF_L * Math.sign(axes[0][0] * sx + axes[0][1] * sz) + axes[1][1] * HALF_W * Math.sign(axes[1][0] * sx + axes[1][1] * sz)];
+    const P = fromB ? sup(B, bx, -nx, -nz) : sup(A, ax, nx, nz);
+    const push = best / 2 + 0.002;
+    A.x -= nx * push; A.z -= nz * push; B.x += nx * push; B.z += nz * push;
+    const rAx = P[0] - A.x, rAz = P[1] - A.z, rBx = P[0] - B.x, rBz = P[1] - B.z;
+    const cA = rAz * nx - rAx * nz, cB = rBz * nx - rBx * nz;
+    const vA = (A.vx + A.yaw * rAz) * nx + (A.vz - A.yaw * rAx) * nz;
+    const vB = (B.vx + B.yaw * rBz) * nx + (B.vz - B.yaw * rBx) * nz;
+    const rv = vB - vA;
+    if (rv < 0) {
+      const j = -(1.25) * rv / (2 + (cA * cA + cB * cB) / INERTIA);
+      A.vx -= nx * j; A.vz -= nz * j; B.vx += nx * j; B.vz += nz * j;
+      A.yaw -= j * cA / INERTIA * 0.5; B.yaw += j * cB / INERTIA * 0.5;
+      // a little rubbing friction along the contact
+      const tx = -nz, tz = nx;
+      const vt = (B.vx - A.vx) * tx + (B.vz - A.vz) * tz;
+      const f = Math.max(-j * 0.3, Math.min(j * 0.3, vt * 0.5));
+      A.vx += tx * f; A.vz += tz * f; B.vx -= tx * f; B.vz -= tz * f;
+      if (A.isPlayer || B.isPlayer) { sound.crash(-rv * 3); shake = Math.max(shake, Math.min(0.25, -rv * 0.03)); }
     }
   }
 }
@@ -358,7 +435,7 @@ function startRace(m) {
   for (const c of cars) c.updateVisual(0);
   raceT = 0; countT = 0; finishT = 0; lastBeep = -1;
   for (const l of startLights) l.material.color.setHex(0x220000);
-  camYaw = player.heading;
+  camYaw = player.heading; cut(); camVel.set(0, 0, 0);
   camPos.set(player.x - Math.sin(camYaw) * 6, player.y + 2, player.z - Math.cos(camYaw) * 6);
   state = 'countdown';
   if (AUTO) drivers.push(new Driver(player, DIFF[settings.difficulty], 42));
@@ -387,15 +464,17 @@ function countdown(dt) {
 }
 
 // ---------------------------------------------------------------- main loop
+const SR = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SU = new THREE.Vector3().crossVectors(SUN_DIR, SR).normalize();
 let last = performance.now(), fpsT = 0, fpsN = 0, simT = 0, thinkAcc = 1;
 const STEP = 1 / 120;
 const PARAMS = new URLSearchParams(location.search);
-const AUTO = PARAMS.has('auto'), FAST = Number(PARAMS.get('fast') || 1);
+const AUTO = PARAMS.has('auto'), FAST = Number(PARAMS.get('fast') || 1), FIXED = Number(PARAMS.get('fixed') || 0);
 window.__apex = { get cars() { return cars; }, get player() { return player; }, get state() { return state; }, get raceT() { return raceT; }, track };
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;
+  if (FIXED) dt = 1 / FIXED;
   dt *= FAST;
   simT += dt;
   sky.material.uniforms.time.value = simT;
@@ -432,9 +511,16 @@ function frame(now) {
   sky.position.copy(camera.position);
   // shadows follow the player
   if (Q.shadows && player) {
-    sun.target.position.set(player.x, player.y, player.z);
+    // move the shadow area in whole shadow-map pixels so shadow edges do not crawl
+    const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / Q.shadowSize;
+    const fx = player.x + Math.sin(camYaw) * 8, fz = player.z + Math.cos(camYaw) * 8;
+    tmpV.set(fx, player.y, fz);
+    const u = SR, v = SU;
+    const a = Math.round(tmpV.dot(u) / texel) * texel, b2 = Math.round(tmpV.dot(v) / texel) * texel, c3 = tmpV.dot(SUN_DIR);
+    sun.target.position.copy(u).multiplyScalar(a).addScaledVector(v, b2).addScaledVector(SUN_DIR, c3);
     sun.position.copy(SUN_DIR).multiplyScalar(120).add(sun.target.position);
   }
+  if (blurPass) { blurPass.scale = THREE.MathUtils.clamp(0.0125 / Math.max(dt / FAST, 0.001), 0.25, 1.0); blurPass.strength = state === 'race' || state === 'countdown' ? 0.75 : 0.3; }
   if (state === 'race' || state === 'countdown') {
     updateHud(dt);
     const c = player;
@@ -500,6 +586,7 @@ function buildMenus() {
     });
   };
   opt('optQuality', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => { $('reloadNote').style.display = 'block'; });
+  opt('optBlur', 'blur', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], () => { $('reloadNote').style.display = 'block'; });
   opt('optSteer', 'steering', [['buttons', 'Buttons'], ['tilt', 'Tilt phone']]);
   opt('optDiff', 'difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
   opt('optLaps', 'laps', [['1', '1'], ['3', '3'], ['5', '5']]);
@@ -525,7 +612,8 @@ function buildMenus() {
     const keep = { prog: c.prog, lap: c.lap, lapStart: c.lapStart, lapTimes: c.lapTimes, nitroAmt: c.nitroAmt };
     c.place(track, c.hint, THREE.MathUtils.clamp(track.line[c.hint], -3, 3));
     Object.assign(c, keep);
-    camYaw = c.heading;
+    camYaw = c.heading; cut(); camVel.set(0, 0, 0);
+    camPos.set(c.x - Math.sin(camYaw) * 6, c.y + 2, c.z - Math.cos(camYaw) * 6);
   };
   input.bindButtons($('controls'));
   addEventListener('keydown', e => {
@@ -537,10 +625,10 @@ function buildMenus() {
 let prevState = 'race';
 
 function refreshSettings() {
-  for (const [id, key] of [['optQuality', 'quality'], ['optSteer', 'steering'], ['optDiff', 'difficulty'], ['optLaps', 'laps'], ['optSound', 'sound'], ['optCam', 'camera']]) {
+  for (const [id, key] of [['optBlur', 'blur'], ['optQuality', 'quality'], ['optSteer', 'steering'], ['optDiff', 'difficulty'], ['optLaps', 'laps'], ['optSound', 'sound'], ['optCam', 'camera']]) {
     for (const b of $(id).children) b.classList.toggle('on', String(settings[key]) === b.dataset.v);
   }
-  $('qNow').textContent = `Running now: ${qName}${settings.quality === 'auto' ? ' (picked for this device)' : ''}`;
+  $('qNow').textContent = `Running now: ${qName}${settings.quality === 'auto' ? ' (picked for this device)' : ''}, motion blur ${BLUR ? 'on' : 'off'}`;
 }
 function refreshGarage() {
   [...$('paints').children].forEach((b, k) => b.classList.toggle('on', k === settings.color));
@@ -555,7 +643,7 @@ function toMenu() {
   // in the menu only your car stands on the grid
   for (const c of cars) if (!c.isPlayer) c.group.visible = false;
   player.place(track, 8, 0); player.updateVisual(0);
-  state = 'menu';
+  state = 'menu'; cut();
   $('bestMenu').textContent = settings.best ? `Best lap ${fmt(settings.best)} · Wins ${settings.wins}` : 'Set your first lap time';
   show('title');
 }

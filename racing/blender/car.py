@@ -94,6 +94,7 @@ def mat(name, color, metal=0.0, rough=0.5, coat=0.0, emit=None, estr=0.0):
 def make_materials():
     mat('paint', (0.015, 0.09, 0.42), metal=0.55, rough=0.28, coat=1.0)
     mat('black_gloss', (0.008, 0.008, 0.009), rough=0.12, coat=1.0)
+    mat('carbon', (0.02, 0.02, 0.022), metal=0.2, rough=0.3, coat=1.0)
     mat('black_matte', (0.018, 0.018, 0.02), rough=0.65)
     mat('glass', (0.006, 0.008, 0.01), rough=0.02, coat=1.0)
     mat('chrome', (0.85, 0.86, 0.88), metal=1.0, rough=0.07)
@@ -163,7 +164,7 @@ def face_mat(s, seg, kk):
         if 0.42 < s < 1.02:
             return 'glass'
         if -0.55 <= s <= 0.42:
-            return 'black_gloss'
+            return 'carbon'
         if -1.50 < s < -0.55:
             return 'glass'
     if seg == 7 and kk < 0.34 and -1.0 < s < 0.98:
@@ -526,7 +527,7 @@ def add_parts(res):
 
 
 # ---------------------------------------------------------------- wheel
-def lathe(name, prof_pts, segs, material, axis_x=True, close=False):
+def lathe(name, prof_pts, segs, material, axis_x=True, close=False, urep=1.0):
     verts, faces = [], []
     n = len(prof_pts)
     for i in range(segs):
@@ -540,6 +541,16 @@ def lathe(name, prof_pts, segs, material, axis_x=True, close=False):
             j2 = (j + 1) % n
             faces.append((i * n + j, i * n + j2, i2 * n + j2, i2 * n + j))
     ob = solid(name, verts, faces, material)
+    # texture coordinates: u around the wheel, v along the profile
+    uv = ob.data.uv_layers.new(name='UVMap')
+    for poly in ob.data.polygons:
+        idxs = [ob.data.loops[li].vertex_index for li in poly.loop_indices]
+        cols = [v // n for v in idxs]
+        wrap = max(cols) == segs - 1 and min(cols) == 0
+        for li, v in zip(poly.loop_indices, idxs):
+            i, j = v // n, v % n
+            u = (segs if (wrap and i == 0) else i) / segs
+            uv.data[li].uv = (u * urep, j / (n - 1 + (1 if close else 0)))
     return ob
 
 
@@ -548,7 +559,7 @@ def build_wheel(res):
     parts = []
     tire = [(0.243, -0.122), (0.29, -0.134), (0.325, -0.131), (0.341, -0.112), (0.345, -0.08),
             (0.346, 0.0), (0.345, 0.08), (0.341, 0.112), (0.325, 0.131), (0.29, 0.134), (0.243, 0.122)]
-    parts.append(lathe('tire', tire, segs, 'tire'))
+    parts.append(lathe('tire', tire, segs, 'tire', urep=24))
     barrel = [(0.243, 0.112), (0.236, 0.10), (0.232, 0.06), (0.232, -0.10), (0.24, -0.118)]
     parts.append(lathe('barrel', barrel, segs, 'rim'))
     lip = [(0.243, 0.113), (0.226, 0.112), (0.222, 0.104)]
@@ -629,6 +640,16 @@ def smooth_shade(ob, angle=38):
     ob.data.set_sharp_from_angle(angle=math.radians(angle))
 
 
+def top_uv(ob):
+    """planar texture coordinates seen from above, in metres (for the carbon roof)"""
+    me = ob.data
+    uv = me.uv_layers.new(name='UVMap') if not me.uv_layers else me.uv_layers[0]
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv.data[li].uv = (co.x, co.y)
+
+
 def build(res):
     global BVH
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -647,6 +668,7 @@ def build(res):
     body = join([body] + others, 'Body')
     smooth_shade(body, 40)
     clean_materials(body)
+    top_uv(body)
     wparts, cal = build_wheel(res)
     wheel = join(wparts, 'Wheel')
     smooth_shade(wheel, 50)
@@ -663,7 +685,7 @@ if __name__ == '__main__':
     if RES == 1:
         lod = body.copy(); lod.data = body.data.copy(); lod.name = 'BodyLOD'
         bpy.context.collection.objects.link(lod)
-        dm = lod.modifiers.new('d', 'DECIMATE'); dm.ratio = 0.22
+        dm = lod.modifiers.new('d', 'DECIMATE'); dm.ratio = 0.42
         bpy.context.view_layer.objects.active = lod
         bpy.ops.object.modifier_apply(modifier='d')
         print('LOD TRIS', sum(len(p.vertices) - 2 for p in lod.data.polygons))
