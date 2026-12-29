@@ -16,6 +16,7 @@
 | **Three-voice scene** (calm girl, shocked boy, his friend) | `voices/girlfriend_scene.mp3` (with music), `voices/girlfriend_voices.mp3` (voices only) | `voices/say.py`, `voices/mix.py` |
 | **How the Japan scene is modeled** | `making/making_film.mp4` (18 seconds, 1080p, with music and click sounds) | `making/` |
 | **How the whole Japan film is made** | `making/making_full.mp4` (1 minute 15 seconds, 1080p, all four scenes, the editing, then the film) | `making/` |
+| **Apex Velocity racing game** with the Falke GT car | `racing/apex_velocity.html` (one file, plays offline on a phone or computer), `racing/falke_gt_*.png`, `racing/out/falke_gt.glb` and `.blend` files | `racing/blender/`, `racing/game/` |
 | **Monster collection** | `dragons/monster_studio_offline.html`, `dragons/creatures_poster_4k.png`, 3D files in `dragons/creatures/out/` | `dragons/creatures/` |
 
 ## Monster studio
@@ -46,3 +47,18 @@ An 18 second time-lapse of the gate scene being modeled again in the normal desk
 `gate.py`, `tree.py`, `land.py` and `fin.py` are the four parts of the session, `drive.py` moves the mouse and presses the keys, `all.sh` records everything, `cut.py` makes the timeline, `sound.py` the music and clicks, and `film.sh` joins it.
 
 `making_full.mp4` shows the whole film being made: the gate at the lake, the tunnel of gates, the lantern path, the pagoda, then the clips, voice and music on Blender's video timeline, and the finished 20 second film at the end. `tunnel.py`, `path.py`, `pagoda.py` and `clips.py` are the four new sessions (`kit.py` holds the moves they share, `assets.py` prepares the tree, gate and mountain that are used again), `whole_rec.sh` records them, `whole.py` makes the pictures, `whole_sound.py` the sound and `whole.sh` joins it. It is a re-creation in the same way: many copies, trees, ground and plants are placed by script, and each scene ends with finished frames of the film.
+
+## Apex Velocity (`racing/`)
+
+A 3D racing game with the **Falke GT**, a sports coupe made in Blender from code. The car is inspired by modern German sports coupes (long bonnet, split grille, slim headlights, fastback roof, quad exhausts) but has no real badges or names.
+
+**Play:** download `racing/apex_velocity.html` and open it in Chrome on your phone or computer. It needs no internet and no install (2.5 MB). Turn the phone sideways.
+
+- **Race**: 1, 3 or 5 laps against 5 computer drivers (easy, normal, hard) on the 3.2 km Nordwald Circuit, with start lights, positions, lap times and results.
+- **Time trial**: drive alone, your best lap is saved.
+- **Garage**: 8 paint colours and 3 wheel colours.
+- **Controls on a phone**: ◀ ▶, GAS, BRAKE, DRIFT and NITRO buttons, or tilt steering (Settings). Drifting fills the nitro bar. On a computer: arrow keys, Space to drift, Shift for nitro, C camera, R back on track, P pause.
+- **Graphics**: Auto picks Low on phones with 2 GB of memory (3 computer cars, soft blob shadows, simple paint), Medium (real shadows, clear-coat paint, 5 computer cars) or High (sharper shadows, glow on lights, more trees). The picture size also goes down by itself if the game gets slow, so it stays smooth. It uses about 35 MB of memory for its data.
+- Sky with moving clouds and sun, reflections of the sky on the paint and glass, tyre smoke, skid marks, dust on the grass, body roll, nitro flames, engine, tyre, wind and crash sounds made in code.
+
+**Code:** `racing/blender/car.py` builds the car (`RES=1` exports the game model `racing/out/falke_gt.glb`, 36,000 triangles close up and 8,000 far away; `RES=2` saves the detailed `racing/out/falke_gt_render.blend`). `racing/blender/render.py` makes the studio pictures. The game is in `racing/game/src/` (three.js 0.188): run `npm install`, then `npm run build` in `racing/game/` to make `racing/apex_velocity.html` again. Adding `?auto` to the address lets the computer drive your car, and `?fast=3` speeds up time, for testing.
