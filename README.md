@@ -13,6 +13,7 @@
 | **Block city** | `dragons/block_city_4k.png`, `dragons/block_city_sky_4k.png` | `dragons/city/` |
 | **Japan film** | `japan/japan_film.mp4` (20 seconds, 1080p, with voice, music and nature sounds) | `japan/` |
 | **How the Japan scene is modeled** | `making/making_film.mp4` (18 seconds, 1080p, with music and click sounds) | `making/` |
+| **How the whole Japan film is made** | `making/making_full.mp4` (1 minute 15 seconds, 1080p, all four scenes, the editing, then the film) | `making/` |
 | **Monster collection** | `dragons/monster_studio_offline.html`, `dragons/creatures_poster_4k.png`, 3D files in `dragons/creatures/out/` | `dragons/creatures/` |
 
 ## Monster studio
@@ -41,3 +42,5 @@ Yuji Syuku, Grenze Gotisch, Alegreya Sans and Fredoka use the SIL Open Font Lice
 An 18 second time-lapse of the gate scene being modeled again in the normal desktop version of Blender (4.0.2) on a virtual PC screen: extrude, scale, bevel, loop cuts, soft edit, sculpting, modifiers, colours and camera. It is a re-creation played by scripts, not a recording of a person. The scripts send mouse and keyboard events to the real Blender window; the fast tree growth, rock copies and colours are filled in by script, and the last picture is a finished frame of the Japan film.
 
 `gate.py`, `tree.py`, `land.py` and `fin.py` are the four parts of the session, `drive.py` moves the mouse and presses the keys, `all.sh` records everything, `cut.py` makes the timeline, `sound.py` the music and clicks, and `film.sh` joins it.
+
+`making_full.mp4` shows the whole film being made: the gate at the lake, the tunnel of gates, the lantern path, the pagoda, then the clips, voice and music on Blender's video timeline, and the finished 20 second film at the end. `tunnel.py`, `path.py`, `pagoda.py` and `clips.py` are the four new sessions (`kit.py` holds the moves they share, `assets.py` prepares the tree, gate and mountain that are used again), `whole_rec.sh` records them, `whole.py` makes the pictures, `whole_sound.py` the sound and `whole.sh` joins it. It is a re-creation in the same way: many copies, trees, ground and plants are placed by script, and each scene ends with finished frames of the film.
