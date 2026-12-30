@@ -1,4 +1,4 @@
-# blender-on-claude-computer
+# Monster Forge
 
 3D models, pictures and videos made with Blender from code, on Claude's cloud computer.
 
