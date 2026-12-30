@@ -18,6 +18,27 @@
 | **How the whole Japan film is made** | `making/making_full.mp4` (1 minute 15 seconds, 1080p, all four scenes, the editing, then the film) | `making/` |
 | **Monster collection** | `dragons/monster_studio_offline.html`, `dragons/creatures_poster_4k.png`, 3D files in `dragons/creatures/out/` | `dragons/creatures/` |
 
+## Roblox assets
+
+![Characters](roblox_assets/00_Pictures/Characters.jpg)
+
+All the Roblox style models are in `roblox_assets/`. Every folder has a picture sheet in `roblox_assets/00_Pictures/`.
+
+| Folder | What is inside |
+| --- | --- |
+| `01_Characters` | 146 characters, with a skeleton |
+| `02_Hairs`, `03_Jackets`, `04_Clothes_Pictures` | 49 hairs, 16 jackets, shirt and pants pictures |
+| `05_Buildings`, `06_Story_Places` | 67 buildings, 67 places with rooms and streets |
+| `07_Towns_And_Kingdoms` | a city, a town, an ancient town and 5 kingdoms |
+| `08_Swords_And_Weapons`, `09_Items` | 52 weapons, 30 items |
+| `10_Creatures`, `11_Realistic_Monsters` | 33 creatures and 13 realistic monsters, with moves |
+| `12_Powers` | effect pictures, sounds, videos on black, a Roblox power pack |
+| `13_Animations` | 125 moves for the characters |
+| `14_Faces` | eyes and mouths |
+| `15_Extras` | 186 Roblox builds, the modelling kit, the Loop Stories skill |
+
+`manifest.json` is the list that the Loop Stories skill reads to find characters, places, moves and faces.
+
 ## Monster studio
 
 Download `dragons/monster_studio_offline.html` and open it in a browser. Pick a monster, tap **Animate**, drag the dots, move the red line, pose again and press **Play**. It needs no internet and no Blender.
